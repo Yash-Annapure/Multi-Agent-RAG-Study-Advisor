@@ -1,0 +1,6 @@
+indexes/
+__pycache__/
+PLAN.md
+bmw-multi-agent-build-plan.md
+.venv/
+eval/out_*.jsonl
