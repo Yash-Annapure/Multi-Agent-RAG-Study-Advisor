@@ -1,37 +1,30 @@
-"""Academic Advisor — multi-agent RAG entry point.
+"""Academic Advisor: multi-agent RAG entry point.
 
-Builds all four agents once, then routes each question to the right one.
+A supervisor plans which of the four specialist agents to ask, calls them, and
+merges their cited answers.
 
 Usage:
-    python main.py                                  # interactive chat loop
+    python main.py                                      # interactive chat loop
     python main.py "When does the exam period start?"   # one-shot question
-    python main.py --agent calendar "..."           # force a specific agent
+    python main.py --trace "..."                        # also print plan, path, latency per call
+    python main.py --agent calendar "..."               # one agent, no supervisor
 """
 
 import argparse
+import json
 
-from agent import Agent
+import supervisor
+from agent import load_agents
 from router import route
 from config import AGENTS
 
-# Built once, reused for every question.
-AGENT_MAP = {}
-
-
-def init():
-    """Build/load all four agents (and their cached indexes)."""
-    if not AGENT_MAP:
-        for cfg in AGENTS:
-            AGENT_MAP[cfg["name"]] = Agent(**cfg).build_or_load()
-    return AGENT_MAP
-
 
 def answer(question, agent_name=None, verbose=True):
-    """Route a question to the best agent and return its grounded answer.
+    """Route a question to one agent (router.py) and return its grounded answer.
 
-    Pass `agent_name` to bypass the router and call a specific agent directly.
+    Pass `agent_name` to bypass the router. The eval's router baseline uses this.
     """
-    agents = init()
+    agents = load_agents()
     if agent_name is None:
         agent_name = route(question, verbose=verbose)
 
@@ -46,15 +39,28 @@ def answer(question, agent_name=None, verbose=True):
     return result
 
 
-def interactive():
-    init()
+def ask(question, trace=False):
+    """Answer through the supervisor and print the answer, sources and optional trace."""
+    result = supervisor.ask(question)
+    print(f"\n{result['answer']}")
+    for call in result["calls"]:
+        print(f"\n--- Sources: {call['agent']} ---")
+        for i, s in enumerate(call["sources"], 1):
+            print(f"[{i}] page {s['page']}: {s['snippet']}...")
+    if trace:
+        print("\n--- Trace ---")
+        print(json.dumps({k: v for k, v in result.items() if k != "answer"}, indent=2, ensure_ascii=False))
+    return result
+
+
+def interactive(trace=False):
     print("\nAcademic Advisor ready. Ask a question (type 'quit' to exit).\n")
     while True:
         question = input("You: ").strip()
         if question.lower() in {"quit", "exit", "q", ""}:
             print("Goodbye!")
             break
-        answer(question)
+        ask(question, trace)
         print("\n" + "=" * 60 + "\n")
 
 
@@ -66,11 +72,14 @@ if __name__ == "__main__":
     parser.add_argument(
         "--agent",
         choices=[a["name"] for a in AGENTS],
-        help="Force a specific agent and skip the router",
+        help="Ask one specific agent directly (skips the supervisor)",
     )
+    parser.add_argument("--trace", action="store_true", help="Print the plan, path and latency per agent call")
     args = parser.parse_args()
 
-    if args.question:
+    if args.question and args.agent:
         answer(" ".join(args.question), agent_name=args.agent)
+    elif args.question:
+        ask(" ".join(args.question), args.trace)
     else:
-        interactive()
+        interactive(args.trace)

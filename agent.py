@@ -13,6 +13,7 @@ from langchain_community.vectorstores import FAISS
 
 import llm
 from config import (
+    AGENTS,
     VAULT_DIR,
     INDEX_DIR,
     EMBEDDING_MODEL,
@@ -101,3 +102,14 @@ class Agent:
             for d in docs
         ]
         return {"agent": self.name, "answer": answer, "sources": sources}
+
+
+_agents = {}
+
+
+def load_agents():
+    """Build/load all four agents (and their cached indexes) once per process."""
+    if not _agents:
+        for cfg in AGENTS:
+            _agents[cfg["name"]] = Agent(**cfg).build_or_load()
+    return _agents
