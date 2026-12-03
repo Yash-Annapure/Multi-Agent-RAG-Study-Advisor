@@ -10,3 +10,4 @@ torch
 accelerate
 a2a-sdk[http-server]==1.4.0
 uvicorn
+mcp==2.3.0
