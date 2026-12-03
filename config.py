@@ -77,3 +77,6 @@ AGENTS = [
         ),
     },
 ]
+
+# Where each agent's A2A server listens (python a2a_server.py starts all four).
+AGENT_URLS = {a["name"]: f"http://localhost:{9101 + i}" for i, a in enumerate(AGENTS)}
