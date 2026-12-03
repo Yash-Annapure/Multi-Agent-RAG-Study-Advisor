@@ -3,6 +3,7 @@
 Edit model names, chunking, and the agent/PDF mapping here.
 """
 
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent
@@ -20,9 +21,16 @@ EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 #   - small GPU / safe default: the 1.5B
 MODELS_DIR = BASE_DIR.parent / "models"
 
-LLM_MODEL = str(MODELS_DIR / "Qwen" / "Qwen2.5-3B-Instruct")  # downloading now
+LLM_MODEL = os.getenv("LLM_MODEL", str(MODELS_DIR / "Qwen" / "Qwen2.5-3B-Instruct"))
 # LLM_MODEL = str(MODELS_DIR / "Qwen" / "Qwen2.5-Coder-32B")   # local, big, code-tuned
 # LLM_MODEL = str(BASE_DIR.parent / "old_models" / "Qwen2.5-Coder-1.5B")  # local, tiny
+
+# "transformers": load LLM_MODEL (a local path) into this process.
+# "openai": send chats to a local OpenAI-compatible server (vLLM, Ollama, LM Studio,
+#   llama.cpp); LLM_MODEL is then the served model name. Use this when the A2A
+#   agents run as separate processes, so they share one model instead of loading four.
+LLM_BACKEND = os.getenv("LLM_BACKEND", "transformers")
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "http://localhost:8000/v1")
 
 # --- Retrieval / generation settings ---
 CHUNK_SIZE = 800
