@@ -1,0 +1,20 @@
+{"question": "How is the Statistics and Machine Learning module assessed?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "Which module do Creative AI and Media Analytics students in Heidelberg take in semester 1?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "Which data science process models does the First Steps into Data Science module teach?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "When does the Module 10 block run in the summer semester 2026?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "When is the orientation week for the summer semester 2028?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "When did Module 5 run in the winter semester 2024/25?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "Under which conditions can I start my internship earlier than the official internship period?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Which portal should I check regularly for internship offers?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Who has to approve a semester break taken during the internship?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Which competences should my internship allow me to demonstrate, such as system development or architectural thinking?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "What does the Mandatory Internship Letter confirm?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "What does internship monitoring ensure?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "When is the orientation week for the winter semester 2024/25, and how is the Data Management module assessed?", "expected_agents": ["calendar", "curriculum"], "answerable": true}
+{"question": "When does the summer semester 2028 end, and can I start my internship earlier than the official internship period?", "expected_agents": ["calendar", "internship_faq"], "answerable": true}
+{"question": "What are the examination weeks in the summer semester 2026, and what does the Mandatory Internship Letter confirm?", "expected_agents": ["calendar", "internship_process"], "answerable": true}
+{"question": "How is the Retail and E-commerce Analytics module assessed, and which portal should I check for internship offers?", "expected_agents": ["curriculum", "internship_faq"], "answerable": true}
+{"question": "Which modules does the AI-Driven Bioinformatics track offer in semester 2, and which competences should my internship let me demonstrate?", "expected_agents": ["curriculum", "internship_process"], "answerable": true}
+{"question": "Who must approve a semester break during the internship, and what does internship monitoring ensure?", "expected_agents": ["internship_faq", "internship_process"], "answerable": true}
+{"question": "What is the deadline to apply for a scholarship?", "expected_agents": [], "answerable": false}
+{"question": "Where is the university cafeteria and how much does lunch cost?", "expected_agents": [], "answerable": false}
