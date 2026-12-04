@@ -1,10 +1,9 @@
-"""Self-check for plan parsing, the plan/retry/fallback path, the evidence menu, failed and
+"""Self-check for question splitting, agent choice, merging parts per agent, failed and
 unreachable agent notes, and eval scoring.
 
     python test_supervisor.py    (no model and no servers needed)
 """
 
-import json
 import sys
 
 import supervisor
@@ -12,31 +11,19 @@ import supervisor
 sys.path.insert(0, "eval")
 from run_eval import score  # noqa: E402
 
-names = ["calendar", "curriculum"]
-call = {"agent": "calendar", "question": "When do exams start?"}
+# parse_parts: 1 or 2 non-empty string parts; anything else is None.
+assert supervisor.parse_parts('{"parts": ["When do exams start?"]}') == ["When do exams start?"]
+assert supervisor.parse_parts('```json\n{"parts": ["a?", " b? "]}\n```') == ["a?", "b?"]
+for bad in ["calendar", '{"parts": []}', '{"parts": ["a", "b", "c"]}', '{"parts": [" "]}',
+            '{"parts": "a"}', '{"calls": ["a"]}', '{"parts": [1]}']:
+    assert supervisor.parse_parts(bad) is None, bad
 
-# parse_plan: 1 or 2 calls to known agents, each with a question; anything else is None.
-assert supervisor.parse_plan(json.dumps({"calls": [call]}), names) == [call]
-assert supervisor.parse_plan("```json\n" + json.dumps({"calls": [call, {**call, "agent": "curriculum"}]}) + "\n```", names)
-for bad in [
-    "calendar",
-    json.dumps({"calls": []}),
-    json.dumps({"calls": [call] * 3}),
-    json.dumps({"calls": [{**call, "agent": "library"}]}),
-    json.dumps({"calls": [{**call, "agent": ["calendar"]}]}),
-    json.dumps({"calls": [{**call, "question": " "}]}),
-    json.dumps({"calls": call}),
-    json.dumps({"plan": [call]}),
-]:
-    assert supervisor.parse_plan(bad, names) is None, bad
-
-# plan(): a bad first reply -> "retry"; two bad replies -> router.py "fallback".
-replies = iter(["no idea", json.dumps({"calls": [call]})])
+# split(): a bad first reply -> "retry"; two bad replies -> the whole question, "fallback".
+replies = iter(["no idea", '{"parts": ["a?"]}'])
 supervisor.llm.chat = lambda *a, **k: next(replies)
-assert supervisor.plan("q", {"calendar": "dates"}) == ([call], "retry")
+assert supervisor.split("q") == (["a?"], "retry")
 supervisor.llm.chat = lambda *a, **k: "no idea"
-supervisor.route = lambda q: "curriculum"
-assert supervisor.plan("q", {"calendar": "dates"}) == ([{"agent": "curriculum", "question": "q"}], "fallback")
+assert supervisor.split("q") == (["q"], "fallback")
 
 # _menu(): closest passage first, each entry shows the description and the passage.
 found = {
@@ -48,18 +35,39 @@ menu = supervisor._menu(found)
 assert list(menu) == ["calendar", "curriculum", "internship_faq"], menu
 assert menu["calendar"] == 'dates\n  Best passage: "Exams Feb 9"', menu["calendar"]
 
-# ask(): a failing agent and an agent missing from the evidence (unreachable) are named
-# in the answer, and the others still answer.
+# choose(): the one agent the LLM names, else the closest passage.
+supervisor.llm.chat = lambda *a, **k: "Internship_FAQ"
+assert supervisor.choose("q", found) == ("internship_faq", "llm")
+supervisor.llm.chat = lambda *a, **k: "calendar or curriculum"
+assert supervisor.choose("q", found) == ("calendar", "closest")
+
+
+# ask(): parts go to their agents; parts for the same agent become one call; a failing
+# agent and an agent missing from the evidence (unreachable) are named in the answer.
+def fake_chat(parts):
+    def chat(system, user, **k):
+        if system == supervisor.SPLIT_SYSTEM:
+            return '{"parts": %s}' % str(parts).replace("'", '"')
+        return "calendar" if "exam" in user.split("Question:")[-1].lower() else "curriculum"
+    return chat
+
+
 supervisor._evidence = lambda q, local: found
-supervisor.llm.chat = lambda *a, **k: json.dumps({"calls": [call, {**call, "agent": "curriculum"}]})
 supervisor._call = lambda name, q, local: {
     "agent": name, "question": q, "answer": "Exams start 2 Feb.", "sources": [],
     "error": "ConnectError" if name == "curriculum" else None, "latency_s": 0,
 }
+supervisor.llm.chat = fake_chat(["When are exams?", "Which modules?"])
 r = supervisor.ask("q", local=True)
+assert r["plan"] == [{"agent": "calendar", "question": "When are exams?"},
+                     {"agent": "curriculum", "question": "Which modules?"}], r["plan"]
 assert r["path"] == "plan" and r["answer"].startswith("Exams start 2 Feb."), r
 assert "unreachable or failed: curriculum, internship_process" in r["answer"], r["answer"]
-assert r["unreachable"] == ["internship_process"] and r["probe"]["calendar"] == {"page": 0, "distance": 0.4}, r
+assert r["unreachable"] == ["internship_process"], r
+assert r["steps"][0]["how"] == "llm" and r["steps"][0]["probe"]["calendar"] == {"page": 0, "distance": 0.4}, r
+
+supervisor.llm.chat = fake_chat(["When are exams?", "And exam resits?"])
+assert supervisor.ask("q", local=True)["plan"] == [{"agent": "calendar", "question": "When are exams? And exam resits?"}]
 
 # score(): exact set match per question type, plan-valid rate, "not found" keyword check.
 rows = [

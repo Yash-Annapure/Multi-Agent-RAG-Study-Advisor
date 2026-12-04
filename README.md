@@ -20,10 +20,10 @@ flowchart LR
 
 **How a question flows**
 
-1. The supervisor reads each agent's A2A Agent Card (`/.well-known/agent-card.json`) and calls each agent's `probe` skill, which returns the passage of that agent's PDF closest to the question (retrieval only, no LLM call). The LLM gets every description plus its best passage, closest first, and returns a plan: `{"calls": [{"agent": "calendar", "question": "..."}]}` with one or two calls. The passages are there because descriptions alone can't tell the two internship PDFs apart (see Results).
-2. An invalid plan gets one retry with the bad reply shown to the model, then falls back to the single-agent router (`router.py`). The trace records which path ran: `plan`, `retry` or `fallback`.
-3. Each sub-question goes to its agent as an A2A message. The agent answers from its PDF and returns the answer as a text part and the page sources as a data part.
-4. With two answers, the LLM merges them and keeps the page citations. An agent that is down is named in the answer, and the others still answer.
+1. **Split.** The LLM splits the question into one or two parts: `{"parts": ["...", "..."]}`. Invalid JSON gets one retry with the bad reply shown to the model, then the whole question is used as one part. The trace records which path ran: `plan`, `retry` or `fallback`.
+2. **Route each part.** The supervisor reads each agent's A2A Agent Card (`/.well-known/agent-card.json`) and calls each agent's `probe` skill with the part. The probe returns the passage of that agent's PDF closest to the part (retrieval only, no LLM call). The LLM gets every description plus its best passage, closest first, and names one agent. If it doesn't name exactly one, the agent with the closest passage is used. The passages are there because descriptions alone can't tell the two internship PDFs apart (see Results).
+3. **Call.** Parts routed to the same agent become one call, so no agent is asked twice. Each call goes to its agent as an A2A message; the agent answers from its PDF and returns the answer as a text part and the page sources as a data part.
+4. **Merge.** With two answers, the LLM merges them and keeps the page citations. An agent that is down is named in the answer, and the others still answer.
 
 MCP and A2A sit side by side: `mcp_server.py` exposes the supervisor to MCP clients (agent to tool), while the supervisor talks to the specialists over A2A (agent to agent).
 
@@ -106,12 +106,18 @@ Without `LLM_BACKEND=openai` the model is loaded into the process with `transfor
 
 The set: 28 single-agent questions (7 per agent), 8 that need two agents, and 4 that no PDF answers. The labels were written before the first run and not changed after.
 
-That set is the **dev set**: the first version's misses on it led to the passage probe, so its later numbers are not a fair test. `eval/test_questions.jsonl` is a **held-out set** of 20 more questions (3 per agent, 6 two-agent, 2 unanswerable), written and committed before the current version was run on it.
+Each design change was made after looking at results, so each version gets a fresh held-out set written and committed before that version first ran on it. Sets used to make a change count as dev sets afterwards.
+
+| file | questions | role |
+|---|---|---|
+| `eval/questions.jsonl` | 40 (7 per agent, 8 two-agent, 4 unanswerable) | dev (led to version 2) |
+| `eval/test_questions.jsonl` | 20 (3 per agent, 6 two-agent, 2 unanswerable) | held-out for version 2, then dev (led to version 3) |
+| `eval/test2_questions.jsonl` | 20 (3 per agent, 6 two-agent, 2 unanswerable) | held-out for version 3 |
 
 ```bash
 python eval/run_eval.py --mode router
 python eval/run_eval.py --mode supervisor
-python eval/run_eval.py --mode supervisor --questions test_questions.jsonl    # held-out set
+python eval/run_eval.py --mode supervisor --questions test2_questions.jsonl   # held-out set
 python eval/run_eval.py --mode supervisor --model ../models/Qwen/Qwen2.5-7B-Instruct   # model comparison
 ```
 
@@ -119,9 +125,11 @@ Each run adds a row to [eval/results.md](eval/results.md) (routing accuracy on s
 
 ### Results
 
-_Current version (planner sees each agent's best passage), on the dev and held-out sets: pending._
+_Version 3 (split, then route each part by its best passages) on its held-out set: pending._
 
-**First version** (the planner saw only the agent descriptions), on the 40 dev questions. Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding, agents in-process. Routing is scored by exact set match between the agents called and the labelled agents.
+**Version 2** (one plan from the descriptions plus each agent's best passage for the whole question), on its held-out set `test_questions.jsonl`: single-agent 9/12 (75%), two-agent 1/6 (17%), valid plan on the first try 15/20 (75%), unanswerable "not found" 2/2, median latency 4.2 s. Worse than version 1 on two-agent questions, for three reasons: one search for a two-part question only finds passages for one part (the calendar part of two-part questions was dropped every time), the plan named the same agent twice in 3 of 20 questions, and the longer prompt broke the JSON more often (4 fallbacks). Version 3 splits first, searches per part and merges parts per agent.
+
+**Version 1** (one plan from the agent descriptions only), on the 40 dev questions. Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding, agents in-process. Routing is scored by exact set match between the agents called and the labelled agents.
 
 | | router (baseline) | supervisor |
 |---|---|---|
@@ -143,7 +151,7 @@ What the numbers show:
 ## Limitations
 
 - Four PDFs about one study program. This is a prototype, not a production or team system.
-- Small local models: the results use Qwen2.5-3B-Instruct (bf16) on one RTX A6000 (48 GB). Invalid plans fall back to the single-agent router.
+- Small local models: the results use Qwen2.5-3B-Instruct (bf16) on one RTX A6000 (48 GB). An invalid split falls back to the whole question, and an unclear agent choice falls back to the closest passage.
 - The supervisor always calls at least one agent, so it cannot turn down an out-of-scope question itself; it relies on the agent answering "not found".
 - The eval questions and labels were written with an LLM (Claude) from the PDFs, not by independent annotators, n = 40. Each single-agent question asks for a fact that appears in only one PDF. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
 - Page numbers come from `PyPDFLoader` metadata, which counts from 0.
@@ -163,7 +171,7 @@ academic_advisor/
 ├── llm.py              # shared chat(): in-process transformers or an OpenAI-compatible server
 ├── main.py             # CLI: supervisor over A2A, --local, --trace, --agent
 ├── mcp_server.py       # MCP tool ask_advisor around the supervisor
-├── router.py           # single-agent router (baseline and fallback)
-├── supervisor.py       # plan, call agents over A2A, merge
+├── router.py           # single-agent router (the eval baseline)
+├── supervisor.py       # split, route each part by best passage, call agents over A2A, merge
 └── test_supervisor.py  # self-check: python test_supervisor.py
 ```
