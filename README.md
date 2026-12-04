@@ -98,7 +98,7 @@ Without `LLM_BACKEND=openai` the model is loaded into the process with `transfor
 
 ## Evaluation
 
-`eval/questions.jsonl` holds hand-labelled questions written from the four PDFs, one JSON object per line:
+`eval/questions.jsonl` holds labelled questions written with an LLM (Claude) from the four PDFs, one JSON object per line:
 
 ```json
 {"question": "...", "expected_agents": ["calendar"], "answerable": true}
@@ -124,7 +124,7 @@ _Pending: run the eval and paste the table from eval/results.md here._
 
 - Four PDFs about one study program. This is a prototype, not a production or team system.
 - Small local models (Qwen2.5 3B by default). Invalid plans fall back to the single-agent router.
-- The eval questions were labelled by the author, n = 40. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
+- The eval questions and labels were written with an LLM (Claude) from the PDFs, not by independent annotators, n = 40. Each single-agent question asks for a fact that appears in only one PDF. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
 - Page numbers come from `PyPDFLoader` metadata, which counts from 0.
 
 ---

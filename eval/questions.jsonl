@@ -1,0 +1,40 @@
+{"question": "How many ECTS credits does the whole ADSAI master's programme have in total?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "Which mandatory modules do all ADSAI students take in semester 1?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "How is the Natural Language Processing module assessed?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "What is the total workload in hours of the First Steps into Data Science module, and how many of those hours are self-study?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "How are the thesis and the colloquium weighted in the grade of the Master Thesis module?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "Which track module do Business Analytics students in Fuerth take in semester 1?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "Who is the head of the ADSAI study programme (Studiengangsleitung)?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "When is the orientation week for the winter semester 2025/26?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "What are the examination weeks in the winter semester 2026/27?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "When is the non-lecture time over Christmas 2026?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "In the winter semester 2025/26, from when to when does the Module 1 block run?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "What are the start and end dates of the summer semester 2027?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "When does the non-lecture time after the summer semester 2026 begin and end?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "When does the Module 4 band run in the winter semester 2026/27?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "Is there a minimum wage for internships in Germany?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Can I do my internship abroad, for example in my home country?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "How many hours at the company does the internship typically require?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Can I split my internship across two different companies?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "What happens if I cannot find an internship?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Is keeping a weekly log during the internship mandatory?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "How long is the presentation that is part of the internship assessment?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Which email address do I write to for the Mandatory Internship Letter?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "At least how many weeks before the internship module starts must I add my internship in CampusWeb?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "Who carries out the second academic approval of an internship, and what does that review check?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "How often do I have to meet my academic supervisor during the internship?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "Which EQF level of competence must be demonstrated for the internship to replace the regular modules?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "Through which system is the first academic approval routed, and who reviews it?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "What happens at the final confirmation if the competence standards are not met?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "When does the winter semester 2026/27 start, and how many weeks before the internship module starts must I add my internship in CampusWeb?", "expected_agents": ["calendar", "internship_process"], "answerable": true}
+{"question": "When is the non-lecture time in summer 2026, and does an internship completed during a semester break count toward the mandatory internship module?", "expected_agents": ["calendar", "internship_faq"], "answerable": true}
+{"question": "Which elective modules are offered in semester 3, and is there a minimum wage if I choose an internship instead?", "expected_agents": ["curriculum", "internship_faq"], "answerable": true}
+{"question": "What are the weights of the presentation, practical report and learning journal in the Internship/Semester Abroad module, and who gives the second academic approval for an internship?", "expected_agents": ["curriculum", "internship_process"], "answerable": true}
+{"question": "How is the Responsible AI and Data Ethics module assessed, and when are the examination weeks in the summer semester 2027?", "expected_agents": ["curriculum", "calendar"], "answerable": true}
+{"question": "What is the maximum overlap allowed between the internship and the thesis, and what must be in place once I have an internship offer, before academic registration?", "expected_agents": ["internship_faq", "internship_process"], "answerable": true}
+{"question": "When is the orientation week for the summer semester 2027, and which email address do I use to request the Mandatory Internship Letter?", "expected_agents": ["calendar", "internship_process"], "answerable": true}
+{"question": "When is the orientation week of the winter semester 2026/27, and which mandatory modules do first-semester students take?", "expected_agents": ["calendar", "curriculum"], "answerable": true}
+{"question": "How much are the tuition fees per semester for the ADSAI programme?", "expected_agents": [], "answerable": false}
+{"question": "What are the opening hours of the university library?", "expected_agents": [], "answerable": false}
+{"question": "Which companies have hired ADSAI interns in previous years?", "expected_agents": [], "answerable": false}
+{"question": "Does SRH offer student housing in Heidelberg, and how much does it cost?", "expected_agents": [], "answerable": false}
