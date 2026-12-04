@@ -33,9 +33,9 @@ HEADER = """# Eval results
 
 Agents run in-process. Routing counts a question as correct when the set of agents
 called equals the labelled set. The router always calls one agent, so it scores 0 on
-two-agent questions by design. Plan valid = the supervisor's first plan parsed, with
-no retry and no fallback. "Not found" is a keyword check on the answers to the
-unanswerable questions; confirm those by hand in the out_*.jsonl files.
+two-agent questions by design. Plan valid = the supervisor's first reply parsed (the
+question split), with no retry and no fallback. "Not found" is a keyword check on the
+answers to the unanswerable questions; confirm those by hand in the out_*.jsonl files.
 
 | date | questions | mode | model | single-agent routing | two-agent exact match | plan valid | unanswerable: "not found" | median latency (s) |
 |---|---|---|---|---|---|---|---|---|

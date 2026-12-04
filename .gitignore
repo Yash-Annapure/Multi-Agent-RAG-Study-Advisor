@@ -2,5 +2,8 @@ indexes/
 __pycache__/
 PLAN.md
 bmw-multi-agent-build-plan.md
+INTERVIEW_NOTES.md
 .venv/
 eval/out_*.jsonl
+agents.log
+.claude

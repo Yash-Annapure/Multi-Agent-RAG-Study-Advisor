@@ -1,15 +1,15 @@
 # Academic Advisor: a local multi-agent second brain
 
-A supervisor agent plans which specialist agents to ask, talks to them over A2A, and merges their cited answers. Everything runs locally on four PDFs about the ADSAI program; no API key is needed.
+A supervisor agent splits a question into its parts, asks four specialist agents over A2A which of them holds each answer, sends each part to one agent, and merges their cited answers. Everything runs locally on four PDFs about the ADSAI program; no API key is needed.
 
 ```mermaid
 flowchart LR
-    U[CLI or MCP client] --> S[Supervisor agent]
-    S -- "A2A: read Agent Cards, send messages" --> A1[curriculum agent]
+    U[CLI] --> S[Supervisor agent]
+    S -- "A2A: Agent Cards, probe, ask" --> A1[curriculum agent]
     S -- A2A --> A2[calendar agent]
     S -- A2A --> A3[internship_faq agent]
     S -- A2A --> A4[internship_process agent]
-    A1 & A2 & A3 & A4 --> L[(one local LLM server)]
+    A1 & A2 & A3 & A4 --> L[(local LLM: Qwen2.5-3B-Instruct)]
 ```
 
 **Agents** (one PDF each, own FAISS index):
@@ -25,31 +25,18 @@ flowchart LR
 3. **Call.** Parts routed to the same agent become one call, so no agent is asked twice. Each call goes to its agent as an A2A message; the agent answers from its PDF and returns the answer as a text part and the page sources as a data part.
 4. **Merge.** With two answers, the LLM merges them and keeps the page citations. An agent that is down is named in the answer, and the others still answer.
 
-MCP and A2A sit side by side: `mcp_server.py` exposes the supervisor to MCP clients (agent to tool), while the supervisor talks to the specialists over A2A (agent to agent).
-
 ---
 
 ## Quickstart
 
-Python 3.10+. A GPU is recommended.
+Python 3.10+ and a GPU. Tested on Linux with an RTX A6000 (48 GB) and Python 3.11.
 
 ```bash
 pip install -r requirements.txt
+hf download Qwen/Qwen2.5-3B-Instruct --local-dir ../models/Qwen/Qwen2.5-3B-Instruct
 ```
 
-**1. Start one OpenAI-compatible model server.** The four agent processes and the supervisor all send their chats to it, so the model is loaded once. Any server works, for example:
-
-```bash
-# vLLM (Linux/WSL)
-vllm serve Qwen/Qwen2.5-3B-Instruct --port 8000
-export LLM_BACKEND=openai LLM_MODEL=Qwen/Qwen2.5-3B-Instruct
-
-# or Ollama (Windows/macOS/Linux)
-ollama pull qwen2.5:3b
-export LLM_BACKEND=openai LLM_MODEL=qwen2.5:3b OPENAI_BASE_URL=http://localhost:11434/v1
-```
-
-On Windows PowerShell set each variable with `$env:LLM_BACKEND="openai"` and so on, in every terminal you use below.
+**1. Model.** By default every process loads the model from `../models/Qwen/Qwen2.5-3B-Instruct` with `transformers` (about 6 GB in bf16). The four agents plus the supervisor take about 31 GB, which fits on a 48 GB GPU. With less memory, use one shared model server instead (see Untested options below).
 
 **2. Start the four A2A agents** (ports 9101 to 9104, see `AGENT_URLS` in [config.py](config.py)):
 
@@ -65,7 +52,7 @@ The first start builds a FAISS index per PDF (a minute or two) and caches it in 
 
 ```bash
 python main.py "When does the winter semester start, and when must I register my internship?"
-python main.py --trace "..."   # also print the plan, path, latency per agent call and sources
+python main.py --trace "..."   # also print the parts, the agent chosen for each and how, and latency per call
 python main.py                 # interactive mode
 ```
 
@@ -76,35 +63,43 @@ python main.py --local "..."            # agents in-process, no A2A servers
 python main.py --agent calendar "..."   # one agent, no supervisor
 ```
 
-Without `LLM_BACKEND=openai` the model is loaded into the process with `transformers` from `../models/Qwen/Qwen2.5-3B-Instruct` (download it with `huggingface-cli download Qwen/Qwen2.5-3B-Instruct --local-dir ../models/Qwen/Qwen2.5-3B-Instruct`). That is fine with `--local`, but `a2a_server.py` would then load one copy per agent; with enough GPU memory that works too (four copies of the 3B model take about 25 GB). The results below ran this way on one RTX A6000 (48 GB).
+### Untested options
 
-### MCP (Claude Desktop or any MCP client)
+These are written but have not been run end to end.
 
-`mcp_server.py` exposes one tool, `ask_advisor(question)`, which returns the answer, the agents used and their sources. Start the model server and the A2A agents first, then add this to `claude_desktop_config.json`:
+**One shared model server.** Set `LLM_BACKEND=openai` and every process sends its chats to one OpenAI-compatible server (vLLM, Ollama), so the model is loaded once:
+
+```bash
+vllm serve Qwen/Qwen2.5-3B-Instruct --port 8000
+export LLM_BACKEND=openai LLM_MODEL=Qwen/Qwen2.5-3B-Instruct   # OPENAI_BASE_URL defaults to http://localhost:8000/v1
+```
+
+**MCP.** `mcp_server.py` exposes the supervisor as one MCP tool, `ask_advisor(question)`, which returns the answer, the agents used and their sources. Start the A2A agents first, then add this to `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "study-advisor": {
       "command": "python",
-      "args": ["C:/path/to/academic_advisor/mcp_server.py"],
-      "env": {"LLM_BACKEND": "openai", "LLM_MODEL": "qwen2.5:3b", "OPENAI_BASE_URL": "http://localhost:11434/v1"}
+      "args": ["/path/to/academic_advisor/mcp_server.py"]
     }
   }
 }
 ```
 
+MCP would connect a client to the supervisor (agent to tool), while A2A connects the supervisor to the specialists (agent to agent).
+
 ---
 
 ## Evaluation
 
-`eval/questions.jsonl` holds labelled questions written with an LLM (Claude) from the four PDFs, one JSON object per line:
+The question files hold labelled questions written with an LLM (Claude) from the four PDFs, one JSON object per line:
 
 ```json
 {"question": "...", "expected_agents": ["calendar"], "answerable": true}
 ```
 
-The set: 28 single-agent questions (7 per agent), 8 that need two agents, and 4 that no PDF answers. The labels were written before the first run and not changed after.
+`expected_agents` lists the one or two agents whose PDFs answer the question (empty if no PDF does). Labels were written before a set's first run and not changed after.
 
 Each design change was made after looking at results, so each version gets a fresh held-out set written and committed before that version first ran on it. Sets used to make a change count as dev sets afterwards.
 
@@ -118,7 +113,7 @@ Each design change was made after looking at results, so each version gets a fre
 python eval/run_eval.py --mode router
 python eval/run_eval.py --mode supervisor
 python eval/run_eval.py --mode supervisor --questions test2_questions.jsonl   # held-out set
-python eval/run_eval.py --mode supervisor --model ../models/Qwen/Qwen2.5-7B-Instruct   # model comparison
+python eval/run_eval.py --mode supervisor --model ../models/Qwen/Qwen2.5-7B-Instruct   # another model (not run yet)
 ```
 
 Each run adds a row to [eval/results.md](eval/results.md) (routing accuracy on single-agent questions, exact set match on two-agent questions, plan-valid rate, unanswerable questions answered "not found", median latency) and saves every answer with its sources to `eval/out_<mode>_<model>_<questions>.jsonl`.
@@ -162,6 +157,7 @@ v3's remaining misses: on two of the single-agent questions the split produced t
 - Small local models: the results use Qwen2.5-3B-Instruct (bf16) on one RTX A6000 (48 GB). An invalid split falls back to the whole question, and an unclear agent choice falls back to the closest passage.
 - The supervisor always calls at least one agent, so it cannot turn down an out-of-scope question itself; it relies on the agent answering "not found".
 - The eval questions and labels were written with an LLM (Claude) from the PDFs, not by independent annotators. The sets are small (40, 20 and 20 questions), and the held-out result rests on 18 answerable questions. Each single-agent question asks for a fact that appears in only one PDF. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
+- Only one model (Qwen2.5-3B-Instruct) was evaluated. The shared-model-server backend and the MCP server are written but untested.
 - Page numbers come from `PyPDFLoader` metadata, which counts from 0.
 
 ---
@@ -172,7 +168,10 @@ v3's remaining misses: on two of the single-agent questions the split produced t
 academic_advisor/
 ├── Data/               # the four source PDFs
 ├── indexes/            # FAISS indexes (built on first run, git-ignored)
-├── eval/run_eval.py    # router vs supervisor eval, writes eval/results.md
+├── eval/
+│   ├── run_eval.py     # router vs supervisor eval, appends to results.md
+│   ├── results.md      # every eval run
+│   └── *questions.jsonl  # the three labelled question sets
 ├── a2a_server.py       # serves each agent over A2A (Agent Card + JSON-RPC)
 ├── agent.py            # one RAG agent per PDF (loader, chunker, retriever)
 ├── config.py           # models, LLM backend, agent list, A2A URLs
