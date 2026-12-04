@@ -1,0 +1,20 @@
+{"question": "How is the Data Engineering module assessed?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "Which module do General Track students in Heidelberg take in semester 1 in addition to the mandatory modules?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "How many ECTS is the Master Thesis Seminar worth, and how is it assessed?", "expected_agents": ["curriculum"], "answerable": true}
+{"question": "When is the orientation week for the summer semester 2026?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "When does the Module 6 block run in the summer semester 2027?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "What are the examination weeks in the winter semester 2027/28?", "expected_agents": ["calendar"], "answerable": true}
+{"question": "Which skills should I highlight when applying for internships?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "I got a 6-month internship contract after the official internship semester. What can I do?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "Am I allowed to attend modules while I am doing my internship?", "expected_agents": ["internship_faq"], "answerable": true}
+{"question": "What happens after both academic approvals, when I am enrolled in eCampus?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "What kinds of tasks are not sufficient for an internship to be recognized?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "What does the first academic approval of an internship ensure?", "expected_agents": ["internship_process"], "answerable": true}
+{"question": "When is the orientation week for the winter semester 2027/28, and can I work full-time during my thesis?", "expected_agents": ["calendar", "internship_faq"], "answerable": true}
+{"question": "When is the non-lecture time over Christmas 2027, and what happens during internship monitoring?", "expected_agents": ["calendar", "internship_process"], "answerable": true}
+{"question": "How is the Cloud Computing and Data Architectures module assessed, and are there any SRH forms the internship company has to fill out?", "expected_agents": ["curriculum", "internship_faq"], "answerable": true}
+{"question": "Which mandatory modules are taught in semester 2, and what happens after the successful final evaluation of an internship?", "expected_agents": ["curriculum", "internship_process"], "answerable": true}
+{"question": "Can a Werkstudent position count as my internship, and which kinds of tasks are not sufficient for recognition?", "expected_agents": ["internship_faq", "internship_process"], "answerable": true}
+{"question": "When does the Module 2 band run in the winter semester 2027/28, and how is the Python Foundations for Data Science module assessed?", "expected_agents": ["calendar", "curriculum"], "answerable": true}
+{"question": "How do I get a parking permit for the campus?", "expected_agents": [], "answerable": false}
+{"question": "What is the phone number of the Student Service office?", "expected_agents": [], "answerable": false}
