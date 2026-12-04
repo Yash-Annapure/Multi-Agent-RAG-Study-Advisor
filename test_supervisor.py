@@ -1,4 +1,5 @@
-"""Self-check for plan parsing, the plan/retry/fallback path, failed-agent notes and eval scoring.
+"""Self-check for plan parsing, the plan/retry/fallback path, the evidence menu, failed and
+unreachable agent notes, and eval scoring.
 
     python test_supervisor.py    (no model and no servers needed)
 """
@@ -37,7 +38,19 @@ supervisor.llm.chat = lambda *a, **k: "no idea"
 supervisor.route = lambda q: "curriculum"
 assert supervisor.plan("q", {"calendar": "dates"}) == ([{"agent": "curriculum", "question": "q"}], "fallback")
 
-# ask(): a failing agent is named in the answer, and the others still answer.
+# _menu(): closest passage first, each entry shows the description and the passage.
+found = {
+    "curriculum": ("modules", {"page": 2, "text": "Data Engineering (6 ECTS)", "distance": 0.9}),
+    "calendar": ("dates", {"page": 0, "text": "Exams Feb 9", "distance": 0.4}),
+    "internship_faq": ("faq", {"page": 1, "text": "No minimum wage", "distance": 1.3}),
+}
+menu = supervisor._menu(found)
+assert list(menu) == ["calendar", "curriculum", "internship_faq"], menu
+assert menu["calendar"] == 'dates\n  Best passage: "Exams Feb 9"', menu["calendar"]
+
+# ask(): a failing agent and an agent missing from the evidence (unreachable) are named
+# in the answer, and the others still answer.
+supervisor._evidence = lambda q, local: found
 supervisor.llm.chat = lambda *a, **k: json.dumps({"calls": [call, {**call, "agent": "curriculum"}]})
 supervisor._call = lambda name, q, local: {
     "agent": name, "question": q, "answer": "Exams start 2 Feb.", "sources": [],
@@ -45,7 +58,8 @@ supervisor._call = lambda name, q, local: {
 }
 r = supervisor.ask("q", local=True)
 assert r["path"] == "plan" and r["answer"].startswith("Exams start 2 Feb."), r
-assert "unreachable or failed: curriculum" in r["answer"], r["answer"]
+assert "unreachable or failed: curriculum, internship_process" in r["answer"], r["answer"]
+assert r["unreachable"] == ["internship_process"] and r["probe"]["calendar"] == {"page": 0, "distance": 0.4}, r
 
 # score(): exact set match per question type, plan-valid rate, "not found" keyword check.
 rows = [

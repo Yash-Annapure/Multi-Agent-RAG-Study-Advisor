@@ -4,8 +4,9 @@
     python a2a_server.py --agent calendar  # start one
 
 Each server publishes its Agent Card at /.well-known/agent-card.json and answers
-A2A messages (JSON-RPC at /) with Agent.ask(): the answer as a text part, the
-page sources as a data part.
+A2A messages (JSON-RPC at /). A text message gets Agent.ask(): the answer as a text
+part, the page sources as a data part. A {"probe": query} data part gets Agent.probe():
+the best-matching passage only, with no LLM call; the supervisor plans from these.
 """
 
 import argparse
@@ -15,7 +16,7 @@ import sys
 from urllib.parse import urlparse
 
 import uvicorn
-from a2a.helpers import new_data_part, new_message, new_text_part
+from a2a.helpers import get_data_parts, new_data_part, new_message, new_text_part
 from a2a.server.agent_execution import AgentExecutor
 from a2a.server.request_handlers import DefaultRequestHandler
 from a2a.server.routes import create_agent_card_routes, create_jsonrpc_routes
@@ -37,10 +38,14 @@ class RagExecutor(AgentExecutor):
         self.agent = agent
 
     async def execute(self, context, event_queue):
-        result = await asyncio.to_thread(self.agent.ask, context.get_user_input())
-        await event_queue.enqueue_event(
-            new_message([new_text_part(result["answer"]), new_data_part({"sources": result["sources"]})])
-        )
+        data = get_data_parts(context.message.parts)
+        if data and isinstance(data[0], dict) and "probe" in data[0]:
+            best = await asyncio.to_thread(self.agent.probe, data[0]["probe"])
+            parts = [new_data_part({"best": best})]
+        else:
+            result = await asyncio.to_thread(self.agent.ask, context.get_user_input())
+            parts = [new_text_part(result["answer"]), new_data_part({"sources": result["sources"]})]
+        await event_queue.enqueue_event(new_message(parts))
 
     async def cancel(self, context, event_queue):
         raise UnsupportedOperationError("Answers are a single step; there is nothing to cancel.")
@@ -61,7 +66,16 @@ def agent_card(cfg, url):
                 name=f"Answer from {cfg['pdf']}",
                 description=cfg["description"],
                 tags=[cfg["name"], "rag"],
-            )
+            ),
+            AgentSkill(
+                id="probe",
+                name="Best matching passage",
+                description=(
+                    'Send a data part {"probe": "<query>"} to get the passage of this document '
+                    "closest to the query and its distance, without an LLM call."
+                ),
+                tags=["retrieval"],
+            ),
         ],
     )
 

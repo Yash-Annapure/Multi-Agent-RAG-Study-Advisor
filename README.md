@@ -20,7 +20,7 @@ flowchart LR
 
 **How a question flows**
 
-1. The supervisor reads each agent's A2A Agent Card (`/.well-known/agent-card.json`) and gives the descriptions to the LLM, which returns a plan: `{"calls": [{"agent": "calendar", "question": "..."}]}` with one or two calls.
+1. The supervisor reads each agent's A2A Agent Card (`/.well-known/agent-card.json`) and calls each agent's `probe` skill, which returns the passage of that agent's PDF closest to the question (retrieval only, no LLM call). The LLM gets every description plus its best passage, closest first, and returns a plan: `{"calls": [{"agent": "calendar", "question": "..."}]}` with one or two calls. The passages are there because descriptions alone can't tell the two internship PDFs apart (see Results).
 2. An invalid plan gets one retry with the bad reply shown to the model, then falls back to the single-agent router (`router.py`). The trace records which path ran: `plan`, `retry` or `fallback`.
 3. Each sub-question goes to its agent as an A2A message. The agent answers from its PDF and returns the answer as a text part and the page sources as a data part.
 4. With two answers, the LLM merges them and keeps the page citations. An agent that is down is named in the answer, and the others still answer.
@@ -76,7 +76,7 @@ python main.py --local "..."            # agents in-process, no A2A servers
 python main.py --agent calendar "..."   # one agent, no supervisor
 ```
 
-Without `LLM_BACKEND=openai` the model is loaded into the process with `transformers` from `../models/Qwen/Qwen2.5-3B-Instruct` (download it with `huggingface-cli download Qwen/Qwen2.5-3B-Instruct --local-dir ../models/Qwen/Qwen2.5-3B-Instruct`). That is fine with `--local`, but `a2a_server.py` would then load one copy per agent.
+Without `LLM_BACKEND=openai` the model is loaded into the process with `transformers` from `../models/Qwen/Qwen2.5-3B-Instruct` (download it with `huggingface-cli download Qwen/Qwen2.5-3B-Instruct --local-dir ../models/Qwen/Qwen2.5-3B-Instruct`). That is fine with `--local`, but `a2a_server.py` would then load one copy per agent; with enough GPU memory that works too (four copies of the 3B model take about 25 GB). The results below ran this way on one RTX A6000 (48 GB).
 
 ### MCP (Claude Desktop or any MCP client)
 
@@ -106,24 +106,45 @@ Without `LLM_BACKEND=openai` the model is loaded into the process with `transfor
 
 The set: 28 single-agent questions (7 per agent), 8 that need two agents, and 4 that no PDF answers. The labels were written before the first run and not changed after.
 
+That set is the **dev set**: the first version's misses on it led to the passage probe, so its later numbers are not a fair test. `eval/test_questions.jsonl` is a **held-out set** of 20 more questions (3 per agent, 6 two-agent, 2 unanswerable), written and committed before the current version was run on it.
+
 ```bash
 python eval/run_eval.py --mode router
 python eval/run_eval.py --mode supervisor
-python eval/run_eval.py --mode supervisor --model qwen2.5:7b   # model comparison: one run per served model
+python eval/run_eval.py --mode supervisor --questions test_questions.jsonl    # held-out set
+python eval/run_eval.py --mode supervisor --model ../models/Qwen/Qwen2.5-7B-Instruct   # model comparison
 ```
 
-Each run adds a row to [eval/results.md](eval/results.md) (routing accuracy on single-agent questions, exact set match on two-agent questions, plan-valid rate, unanswerable questions answered "not found", median latency) and saves every answer with its sources to `eval/out_<mode>_<model>.jsonl`.
+Each run adds a row to [eval/results.md](eval/results.md) (routing accuracy on single-agent questions, exact set match on two-agent questions, plan-valid rate, unanswerable questions answered "not found", median latency) and saves every answer with its sources to `eval/out_<mode>_<model>_<questions>.jsonl`.
 
 ### Results
 
-_Pending: run the eval and paste the table from eval/results.md here._
+_Current version (planner sees each agent's best passage), on the dev and held-out sets: pending._
+
+**First version** (the planner saw only the agent descriptions), on the 40 dev questions. Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding, agents in-process. Routing is scored by exact set match between the agents called and the labelled agents.
+
+| | router (baseline) | supervisor |
+|---|---|---|
+| single-agent questions routed correctly | 22/28 (79%) | 19/28 (68%) |
+| two-agent questions, both agents called | 0/8 (one agent by design) | 5/8 (62%) |
+| all answerable questions | 22/36 (61%) | 24/36 (67%) |
+| valid plan on the first try | n/a | 38/40 (95%; 2 retries, 0 fallbacks) |
+| unanswerable questions answered "not found" (keyword check) | 3/4 | 4/4 |
+| median latency per question | 1.2 s | 2.2 s |
+
+What the numbers show:
+
+- The supervisor answers questions that span two documents, which the router cannot, at the cost of about 1 s per question.
+- It is worse on single-document questions. Of its 9 misses there, 3 called an extra agent that wasn't needed, and 4 confused the internship FAQ with the internship process document. The router makes the same FAQ/process confusion (3 of its 6 misses).
+- Repeated runs gave identical scores (greedy decoding); every run's row is in [eval/results.md](eval/results.md).
 
 ---
 
 ## Limitations
 
 - Four PDFs about one study program. This is a prototype, not a production or team system.
-- Small local models (Qwen2.5 3B by default). Invalid plans fall back to the single-agent router.
+- Small local models: the results use Qwen2.5-3B-Instruct (bf16) on one RTX A6000 (48 GB). Invalid plans fall back to the single-agent router.
+- The supervisor always calls at least one agent, so it cannot turn down an out-of-scope question itself; it relies on the agent answering "not found".
 - The eval questions and labels were written with an LLM (Claude) from the PDFs, not by independent annotators, n = 40. Each single-agent question asks for a fact that appears in only one PDF. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
 - Page numbers come from `PyPDFLoader` metadata, which counts from 0.
 

@@ -1,8 +1,10 @@
 """Supervisor agent: plans which specialist agents to ask, calls them, merges their answers.
 
-By default it talks to the four agents over A2A: it reads their Agent Cards from
-AGENT_URLS to plan, then sends each sub-question as an A2A message.
-local=True calls Agent.ask() in-process instead (no servers needed).
+By default it talks to the four agents over A2A. For each question it reads every
+agent's Agent Card and asks every agent for the passage of its document that best
+matches the question (the "probe" skill: retrieval only, no LLM call). The LLM plans
+from the descriptions plus those passages, then each sub-question goes to its agent
+as an A2A message. local=True calls the agents in-process instead (no servers needed).
 """
 
 import asyncio
@@ -11,7 +13,7 @@ import time
 
 import httpx
 from a2a.client import A2ACardResolver, ClientConfig, create_client
-from a2a.helpers import get_data_parts, get_message_text, new_text_message
+from a2a.helpers import get_data_parts, get_message_text, new_data_part, new_message, new_text_part
 from a2a.types import Role, SendMessageRequest
 
 import llm
@@ -20,9 +22,11 @@ from router import route
 
 PLAN_SYSTEM = (
     "You are the supervisor of an academic advisor. Each specialist agent knows one "
-    "document. Decide which agents to ask: one agent, or two if the question needs "
-    "facts from two different documents. For each agent, write the part of the "
-    "question it should answer. Reply with ONLY JSON in this form:\n"
+    "document. For each agent you get its description and the passage of its document "
+    "that best matches the question. Choose the agent whose document answers the "
+    "question. Choose two agents only if the question asks for two different things "
+    "that are answered by two different documents. For each agent, write the part of "
+    "the question it should answer. Reply with ONLY JSON in this form:\n"
     '{"calls": [{"agent": "<agent name>", "question": "<sub-question>"}]}'
 )
 
@@ -63,28 +67,57 @@ def plan(question, menu):
     return [{"agent": route(question), "question": question}], "fallback"
 
 
-async def _fetch_cards():
-    """Agent Cards of the agents that respond; the others count as unreachable."""
-    async with httpx.AsyncClient(timeout=5) as http:
-        cards = await asyncio.gather(
-            *(A2ACardResolver(http, url).get_agent_card() for url in AGENT_URLS.values()),
-            return_exceptions=True,  # down, wrong port or bad card: all mean unreachable
-        )
-    return {name: card for name, card in zip(AGENT_URLS, cards) if not isinstance(card, BaseException)}
+def _menu(found):
+    """Plan menu from {name: (description, best passage)}, closest passage first."""
+    ranked = sorted(found.items(), key=lambda kv: kv[1][1]["distance"])
+    return {name: f'{desc}\n  Best passage: "{best["text"]}"' for name, (desc, best) in ranked}
+
+
+def _evidence(question, local):
+    """{name: (description, best passage)} for every agent that responds; the rest are unreachable."""
+    if local:
+        from agent import load_agents  # only local mode needs the indexes in this process
+
+        agents = load_agents()
+        return {a["name"]: (a["description"], agents[a["name"]].probe(question)) for a in AGENTS}
+    return asyncio.run(_a2a_evidence(question))
+
+
+def _int_pages(items):
+    for s in items:  # A2A data parts carry numbers as floats: page 3 arrives as 3.0
+        if isinstance(s["page"], float):
+            s["page"] = int(s["page"])
+    return items
+
+
+async def _a2a_send(url, parts):
+    """Send one A2A message to the agent at `url` and return its reply message."""
+    async with httpx.AsyncClient(timeout=300) as http:
+        client = await create_client(url, ClientConfig(httpx_client=http, streaming=False))
+        request = SendMessageRequest(message=new_message(parts, role=Role.ROLE_USER))
+        async for response in client.send_message(request):
+            reply = response.message
+    return reply
+
+
+async def _a2a_evidence(question):
+    async def one(url):
+        async with httpx.AsyncClient(timeout=30) as http:
+            card = await A2ACardResolver(http, url).get_agent_card()
+        reply = await _a2a_send(url, [new_data_part({"probe": question})])
+        return card.description, _int_pages([get_data_parts(reply.parts)[0]["best"]])[0]
+
+    found = await asyncio.gather(
+        *(one(url) for url in AGENT_URLS.values()),
+        return_exceptions=True,  # down, wrong port or bad reply: all mean unreachable
+    )
+    return {name: f for name, f in zip(AGENT_URLS, found) if not isinstance(f, BaseException)}
 
 
 async def _a2a_ask(url, question):
     """Send one question to an A2A agent; it replies with the answer text plus a sources data part."""
-    async with httpx.AsyncClient(timeout=300) as http:
-        client = await create_client(url, ClientConfig(httpx_client=http, streaming=False))
-        request = SendMessageRequest(message=new_text_message(question, role=Role.ROLE_USER))
-        async for response in client.send_message(request):
-            reply = response.message
-    sources = get_data_parts(reply.parts)[0]["sources"]
-    for s in sources:  # A2A data parts carry numbers as floats: page 3 arrives as 3.0
-        if isinstance(s["page"], float):
-            s["page"] = int(s["page"])
-    return {"answer": get_message_text(reply), "sources": sources}
+    reply = await _a2a_send(url, [new_text_part(question)])
+    return {"answer": get_message_text(reply), "sources": _int_pages(get_data_parts(reply.parts)[0]["sources"])}
 
 
 def _call(name, question, local):
@@ -126,16 +159,12 @@ def merge(question, results):
 def ask(question, local=False):
     """Plan, call 1 or 2 agents, merge. Returns the answer plus the trace (plan, path, calls)."""
     start = time.perf_counter()
-    if local:
-        menu, unreachable = {a["name"]: a["description"] for a in AGENTS}, []
-    else:
-        cards = asyncio.run(_fetch_cards())
-        menu = {name: card.description for name, card in cards.items()}
-        unreachable = [name for name in AGENT_URLS if name not in cards]
-        if not menu:
-            raise RuntimeError("No agent reachable at AGENT_URLS. Start them with: python a2a_server.py")
+    found = _evidence(question, local)
+    if not found:
+        raise RuntimeError("No agent reachable at AGENT_URLS. Start them with: python a2a_server.py")
+    unreachable = [a["name"] for a in AGENTS if a["name"] not in found]
 
-    calls, path = plan(question, menu)
+    calls, path = plan(question, _menu(found))
     results = [_call(c["agent"], c["question"], local) for c in calls]
     answer = merge(question, results)
 
@@ -145,6 +174,7 @@ def ask(question, local=False):
     return {
         "answer": answer,
         "path": path,
+        "probe": {name: {"page": best["page"], "distance": best["distance"]} for name, (_, best) in found.items()},
         "plan": calls,
         "calls": results,
         "unreachable": unreachable,

@@ -1,8 +1,9 @@
 """Routing eval: the router baseline vs the supervisor, on hand-labelled questions.
 
-    python eval/run_eval.py --mode router|supervisor [--model NAME]
+    python eval/run_eval.py --mode router|supervisor [--model NAME] [--questions FILE]
 
-Reads eval/questions.jsonl, one JSON object per line:
+Reads eval/questions.jsonl (the dev set) or another file in eval/ such as
+test_questions.jsonl (the held-out set), one JSON object per line:
     {"question": "...", "expected_agents": ["calendar"], "answerable": true}
 expected_agents has 1 or 2 names (use [] for questions no PDF answers).
 Write every label from the PDFs BEFORE the first run, and don't change them after.
@@ -10,7 +11,7 @@ Write every label from the PDFs BEFORE the first run, and don't change them afte
 --model overrides LLM_MODEL (a served model name with LLM_BACKEND=openai), for the
 model comparison. Agents run in-process: routing doesn't depend on the transport.
 Appends one row to eval/results.md and writes every answer, with its sources, to
-eval/out_<mode>_<model>.jsonl for hand-checking.
+eval/out_<mode>_<model>_<questions>.jsonl for hand-checking.
 """
 
 import argparse
@@ -36,8 +37,8 @@ two-agent questions by design. Plan valid = the supervisor's first plan parsed, 
 no retry and no fallback. "Not found" is a keyword check on the answers to the
 unanswerable questions; confirm those by hand in the out_*.jsonl files.
 
-| date | mode | model | single-agent routing | two-agent exact match | plan valid | unanswerable: "not found" | median latency (s) |
-|---|---|---|---|---|---|---|---|
+| date | questions | mode | model | single-agent routing | two-agent exact match | plan valid | unanswerable: "not found" | median latency (s) |
+|---|---|---|---|---|---|---|---|---|
 """
 
 
@@ -66,6 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--mode", choices=["router", "supervisor"], required=True)
     parser.add_argument("--model", help="Override LLM_MODEL for this run")
+    parser.add_argument("--questions", default="questions.jsonl", help="Question file in eval/")
     args = parser.parse_args()
     if args.model:
         os.environ["LLM_MODEL"] = args.model  # before config.py is imported
@@ -75,7 +77,7 @@ def main():
     import supervisor
     from config import LLM_MODEL
 
-    qfile = HERE / "questions.jsonl"
+    qfile = HERE / args.questions
     if not qfile.exists():
         sys.exit(f"Write {qfile} first; the format is at the top of {Path(__file__).name}.")
     questions = [json.loads(line) for line in qfile.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -94,7 +96,7 @@ def main():
         print(f"[{i}/{len(questions)}] {path:8} called={called} expected={q['expected_agents']} {latency}s")
 
     model = re.sub(r"[^\w.-]", "_", Path(LLM_MODEL).name)  # also keeps ':' out of Windows file names
-    out = HERE / f"out_{args.mode}_{model}.jsonl"
+    out = HERE / f"out_{args.mode}_{model}_{qfile.stem}.jsonl"
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
 
     s = score(rows, args.mode)
@@ -102,7 +104,7 @@ def main():
     if not results.exists():
         results.write_text(HEADER, encoding="utf-8")
     row = (
-        f"| {date.today()} | {args.mode} | {model} | {s['single']} | {s['double']} "
+        f"| {date.today()} | {qfile.stem} | {args.mode} | {model} | {s['single']} | {s['double']} "
         f"| {s['plan_valid']} | {s['not_found']} | {s['median_latency_s']} |\n"
     )
     with results.open("a", encoding="utf-8") as f:

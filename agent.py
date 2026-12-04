@@ -103,6 +103,19 @@ class Agent:
         ]
         return {"agent": self.name, "answer": answer, "sources": sources}
 
+    def probe(self, question):
+        """The passage closest to `question` and its L2 distance (lower is closer); no LLM call.
+
+        The supervisor plans from these, because descriptions alone can't tell
+        overlapping documents (the two internship PDFs) apart.
+        """
+        doc, distance = self.vector_store.similarity_search_with_score(question, k=1)[0]
+        return {
+            "page": doc.metadata.get("page", "?"),
+            "text": doc.page_content.strip().replace("\n", " "),
+            "distance": round(float(distance), 3),
+        }
+
 
 _agents = {}
 
