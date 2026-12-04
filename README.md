@@ -125,26 +125,32 @@ Each run adds a row to [eval/results.md](eval/results.md) (routing accuracy on s
 
 ### Results
 
-_Version 3 (split, then route each part by its best passages) on its held-out set: pending._
+Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding, agents in-process. Routing is scored by exact set match between the agents called and the labelled agents. Every run's row is in [eval/results.md](eval/results.md); repeated runs gave identical scores.
 
-**Version 2** (one plan from the descriptions plus each agent's best passage for the whole question), on its held-out set `test_questions.jsonl`: single-agent 9/12 (75%), two-agent 1/6 (17%), valid plan on the first try 15/20 (75%), unanswerable "not found" 2/2, median latency 4.2 s. Worse than version 1 on two-agent questions, for three reasons: one search for a two-part question only finds passages for one part (the calendar part of two-part questions was dropped every time), the plan named the same agent twice in 3 of 20 questions, and the longer prompt broke the JSON more often (4 fallbacks). Version 3 splits first, searches per part and merges parts per agent.
+**Current version (v3) on its held-out set** (`test2_questions.jsonl`, 20 questions written before v3 first ran on them):
 
-**Version 1** (one plan from the agent descriptions only), on the 40 dev questions. Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding, agents in-process. Routing is scored by exact set match between the agents called and the labelled agents.
-
-| | router (baseline) | supervisor |
+| | router (baseline) | supervisor v3 |
 |---|---|---|
-| single-agent questions routed correctly | 22/28 (79%) | 19/28 (68%) |
-| two-agent questions, both agents called | 0/8 (one agent by design) | 5/8 (62%) |
-| all answerable questions | 22/36 (61%) | 24/36 (67%) |
-| valid plan on the first try | n/a | 38/40 (95%; 2 retries, 0 fallbacks) |
-| unanswerable questions answered "not found" (keyword check) | 3/4 | 4/4 |
-| median latency per question | 1.2 s | 2.2 s |
+| single-agent questions routed correctly | 6/12 (50%) | 9/12 (75%) |
+| two-agent questions, both agents called | 0/6 (one agent by design) | 5/6 (83%) |
+| all answerable questions | 6/18 (33%) | 14/18 (78%) |
+| valid split on the first try | n/a | 20/20 (100%) |
+| unanswerable questions answered "not found" (keyword check) | 2/2 | 1/2 |
+| median latency per question | 1.4 s | 3.6 s |
 
-What the numbers show:
+v3's remaining misses: on two of the single-agent questions the split produced two parts that went to two agents, one single-agent question went to the internship FAQ instead of the process document, and one two-agent question picked the FAQ instead of the process document. With 20 questions, one question moves a score by 6 to 17 points, so read these as rough.
 
-- The supervisor answers questions that span two documents, which the router cannot, at the cost of about 1 s per question.
-- It is worse on single-document questions. Of its 9 misses there, 3 called an extra agent that wasn't needed, and 4 confused the internship FAQ with the internship process document. The router makes the same FAQ/process confusion (3 of its 6 misses).
-- Repeated runs gave identical scores (greedy decoding); every run's row is in [eval/results.md](eval/results.md).
+**How it got there.** All answerable questions, exact set match; *held-out* marks a set the version had not been tuned on.
+
+| version | planner | `questions` (dev, 36 answerable) | `test_questions` (18) | `test2_questions` (18) |
+|---|---|---|---|---|
+| router baseline | one agent from the descriptions | 22/36 (61%) | 9/18 (50%) | 6/18 (33%) |
+| v1 | one plan from the descriptions | 24/36 (67%) | not run | not run |
+| v2 | one plan from the descriptions plus each agent's best passage for the whole question | 26/36 (72%) | 10/18 (56%), *held-out* | not run |
+| v3 | split the question, route each part by its best passages, one call per agent | not run | 15/18 (83%), dev | 14/18 (78%), *held-out* |
+
+- **v1 → v2.** v1 confused the two internship PDFs (4 of its 9 single-agent misses on the dev set) because their descriptions overlap, so v2 showed the planner each agent's best passage.
+- **v2 → v3.** On its held-out set v2 got only 1 of 6 two-agent questions: one search for a two-part question finds passages for one part only (the calendar part was dropped every time), the plan named the same agent twice in 3 of 20 questions, and the longer prompt broke the JSON more often (4 fallbacks). v3 splits first, searches per part, merges parts that go to the same agent, and asks the LLM only for a short split and one agent name per part.
 
 ---
 
@@ -153,7 +159,7 @@ What the numbers show:
 - Four PDFs about one study program. This is a prototype, not a production or team system.
 - Small local models: the results use Qwen2.5-3B-Instruct (bf16) on one RTX A6000 (48 GB). An invalid split falls back to the whole question, and an unclear agent choice falls back to the closest passage.
 - The supervisor always calls at least one agent, so it cannot turn down an out-of-scope question itself; it relies on the agent answering "not found".
-- The eval questions and labels were written with an LLM (Claude) from the PDFs, not by independent annotators, n = 40. Each single-agent question asks for a fact that appears in only one PDF. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
+- The eval questions and labels were written with an LLM (Claude) from the PDFs, not by independent annotators. The sets are small (40, 20 and 20 questions), and the held-out result rests on 18 answerable questions. Each single-agent question asks for a fact that appears in only one PDF. Routing is scored by exact set match; answer quality was not scored by an LLM judge.
 - Page numbers come from `PyPDFLoader` metadata, which counts from 0.
 
 ---
