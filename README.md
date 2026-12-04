@@ -135,8 +135,10 @@ Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy deco
 | two-agent questions, both agents called | 0/6 (one agent by design) | 5/6 (83%) |
 | all answerable questions | 6/18 (33%) | 14/18 (78%) |
 | valid split on the first try | n/a | 20/20 (100%) |
-| unanswerable questions answered "not found" (keyword check) | 2/2 | 1/2 |
+| unanswerable questions answered "not found" (checked by hand) | 2/2 | 2/2 |
 | median latency per question | 1.4 s | 3.6 s |
+
+The script's keyword check scored the supervisor 1/2 on unanswerable questions; read by hand, both answers say the information is not in the documents and invent nothing (the missed one says "could not be found", which the keyword pattern doesn't match).
 
 v3's remaining misses: on two of the single-agent questions the split produced two parts that went to two agents, one single-agent question went to the internship FAQ instead of the process document, and one two-agent question picked the FAQ instead of the process document. With 20 questions, one question moves a score by 6 to 17 points, so read these as rough.
 
