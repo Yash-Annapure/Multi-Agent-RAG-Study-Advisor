@@ -120,7 +120,7 @@ Each run adds a row to [eval/results.md](eval/results.md) (routing accuracy on s
 
 ### Results
 
-Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding, agents in-process. Routing is scored by exact set match between the agents called and the labelled agents. Every run's row is in [eval/results.md](eval/results.md); repeated runs gave identical scores.
+Qwen2.5-3B-Instruct (bf16, `transformers` backend) on one RTX A6000, greedy decoding. The eval calls the agents in-process: the split, agent choice and merge are the same code with or without A2A. A2A was tested separately with the four agents as separate processes: card discovery, the probe skill, answers with page sources, and, with the calendar agent stopped, the supervisor naming it unreachable and answering from the others. Routing is scored by exact set match between the agents called and the labelled agents. Every run's row is in [eval/results.md](eval/results.md); repeated runs gave identical scores.
 
 **Current version (v3) on its held-out set** (`test2_questions.jsonl`, 20 questions written before v3 first ran on them):
 
